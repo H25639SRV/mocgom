@@ -1,0 +1,153 @@
+generator client {
+  provider      = "prisma-client-js"
+  binaryTargets = ["native", "debian-openssl-1.1.x"]
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+/*
+  User, Product, Cart, Message
+*/
+
+model User {
+  id        Int      @id @default(autoincrement())
+  username  String
+  email     String   @unique
+  password  String
+  role      String   @default("USER")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt @default(now())
+
+  carts   Cart[]
+  products Product[]
+  orders  Order[] // Thêm: Liên kết đến Đơn hàng
+  customRequests CustomOrderRequest[] // Thêm: Liên kết đến Yêu cầu Custom
+}
+
+// Thêm Model Category mới
+model Category {
+  id        Int       @id @default(autoincrement())
+  name      String    @unique // Tên danh mục (Ví dụ: Bình hoa, Ấm chén)
+  products  Product[] // Quan hệ 1-nhiều: 1 danh mục có nhiều sản phẩm
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+}
+
+// Cập nhật Model Product
+model Product {
+  id           Int      @id @default(autoincrement())
+  name         String
+  description  String?  @db.Text
+  story        String?  @db.Text
+  price        Float
+  image        String
+  subImages    String[] @default([])
+  stock        Int      @default(0)
+  
+  // Thông số kỹ thuật
+  sku          String?  @unique
+  dimensions   String?
+  weight       String?
+  material     String?
+  origin       String?
+  availability String?
+
+  // 🆕 THÊM LIÊN KẾT CATEGORY
+  categoryId   Int?     // Có thể null nếu sản phẩm chưa phân loại
+  category     Category? @relation(fields: [categoryId], references: [id])
+
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  userId       Int?
+  user         User?    @relation(fields: [userId], references: [id])
+
+  cartItems    CartItem[]
+  orderItems   OrderItem[]
+}
+
+model Cart {
+  id        Int      @id @default(autoincrement())
+  userId    Int
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user  User       @relation(fields: [userId], references: [id])
+  items CartItem[]
+}
+
+model CartItem {
+  id        Int     @id @default(autoincrement())
+  cartId    Int
+  productId Int
+  quantity  Int     @default(1)
+
+  cart    Cart    @relation(fields: [cartId], references: [id])
+  product Product @relation(fields: [productId], references: [id])
+}
+
+// THÊM MỚI: Model Đơn hàng
+model Order {
+  id        Int      @id @default(autoincrement())
+  userId    Int
+  createdAt DateTime @default(now())
+  status    String   @default("PENDING") // PENDING, PROCESSING, SHIPPED, DELIVERED, CANCELED
+  total     Float
+  address   String?
+  paymentMethod String   @default("cod")
+  user  User        @relation(fields: [userId], references: [id])
+  items OrderItem[]
+}
+
+// THÊM MỚI: Model Chi tiết Đơn hàng
+model OrderItem {
+  id        Int     @id @default(autoincrement())
+  orderId   Int
+  productId Int
+  quantity  Int
+  price     Float // Giá tại thời điểm mua
+
+  // Thêm trường cho sản phẩm custom nếu cần
+  isCustom    Boolean @default(false)
+  customImage String?
+
+  order   Order   @relation(fields: [orderId], references: [id])
+  product Product @relation(fields: [productId], references: [id])
+}
+
+// THÊM MỚI: Model Yêu cầu Custom
+model CustomOrderRequest {
+  id          Int      @id @default(autoincrement())
+  userId      Int
+  // [ĐÃ XÓA]: baseProductId Int?
+  // [ĐÃ XÓA]: product Product? @relation(...)
+
+  vaseName    String // Tên bình (render.png)
+  patternFile String // Tên file pattern đã upload
+  resultImage String // Đường dẫn ảnh đã render
+  status      String   @default("PENDING") // PENDING (Chờ duyệt), APPROVED (Duyệt), REJECTED (Từ chối)
+  adminNotes  String?  // Ghi chú của Admin
+  createdAt   DateTime @default(now())
+
+  user    User    @relation(fields: [userId], references: [id])
+}
+
+model Message {
+  id        Int      @id @default(autoincrement())
+  sender    String
+  text      String
+  role      String   @default("guest") // guest | admin | bot
+  roomId    String
+  createdAt DateTime @default(now())
+}
+
+model RenderResult {
+  id          Int      @id @default(autoincrement())
+  vaseName    String
+  patternFile String
+  resultImage String
+  createdAt   DateTime @default(now())
+}
